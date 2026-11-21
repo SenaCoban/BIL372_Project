@@ -31,29 +31,35 @@ N_FAULTS = 450
 N_RANDOM_OUTAGES = 150
 
 TZ = timezone(timedelta(hours=3))                     # Europe/Istanbul (no DST)
-NOW = datetime(2026, 11, 21, 12, 0, tzinfo=TZ)        # "today" of the dataset
-MEAS_END = datetime(2026, 11, 20, 23, 0, tzinfo=TZ)   # last hourly measurement
+# "Today" is the moment the script runs, so "last 7 days" / "next 14 days"
+# queries always find data. Re-run the generator shortly before the demo.
+NOW = datetime.now(TZ).replace(minute=0, second=0, microsecond=0)
+MEAS_END = NOW - timedelta(hours=1)                   # last hourly measurement
 
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out")
 
 # --------------------------------------------------------------------------
-# FIXED LISTS (replace with the team's lists if the guide defines others)
+# FIXED LISTS
+# The user interface is in English, but the data is Turkish because SmartAir
+# runs in Turkey: person names, addresses, cities/districts, home and room
+# names and fault descriptions. Code values (modes, statuses, metrics) and
+# product names stay as they are.
 # --------------------------------------------------------------------------
 DISTRICTS = {
-    "Ankara":    ["Cankaya", "Kecioren", "Yenimahalle", "Mamak", "Etimesgut", "Golbasi"],
-    "Istanbul":  ["Kadikoy", "Besiktas", "Uskudar", "Sisli", "Bakirkoy", "Atasehir",
-                  "Maltepe", "Sariyer"],
-    "Izmir":     ["Konak", "Karsiyaka", "Bornova", "Buca", "Bayrakli"],
-    "Antalya":   ["Muratpasa", "Konyaalti", "Kepez"],
-    "Bursa":     ["Nilufer", "Osmangazi"],
-    "Konya":     ["Selcuklu", "Meram"],
-    "Eskisehir": ["Tepebasi", "Odunpazari"],
-    "Trabzon":   ["Ortahisar", "Akcaabat"],
+    "Ankara":    ["Çankaya", "Keçiören", "Yenimahalle", "Mamak", "Etimesgut", "Gölbaşı"],
+    "İstanbul":  ["Kadıköy", "Beşiktaş", "Üsküdar", "Şişli", "Bakırköy", "Ataşehir",
+                  "Maltepe", "Sarıyer"],
+    "İzmir":     ["Konak", "Karşıyaka", "Bornova", "Buca", "Bayraklı"],
+    "Antalya":   ["Muratpaşa", "Konyaaltı", "Kepez"],
+    "Bursa":     ["Nilüfer", "Osmangazi"],
+    "Konya":     ["Selçuklu", "Meram"],
+    "Eskişehir": ["Tepebaşı", "Odunpazarı"],
+    "Trabzon":   ["Ortahisar", "Akçaabat"],
 }
-CITY_WEIGHT = {"Istanbul": 28, "Ankara": 28, "Izmir": 16, "Antalya": 8,
-               "Bursa": 7, "Konya": 5, "Eskisehir": 4, "Trabzon": 4}
-CITY_NOV_TEMP = {"Istanbul": 11, "Ankara": 6, "Izmir": 13, "Antalya": 16,
-                 "Bursa": 9, "Konya": 4, "Eskisehir": 5, "Trabzon": 10}
+CITY_WEIGHT = {"İstanbul": 28, "Ankara": 28, "İzmir": 16, "Antalya": 8,
+               "Bursa": 7, "Konya": 5, "Eskişehir": 4, "Trabzon": 4}
+CITY_NOV_TEMP = {"İstanbul": 11, "Ankara": 6, "İzmir": 13, "Antalya": 16,
+                 "Bursa": 9, "Konya": 4, "Eskişehir": 5, "Trabzon": 10}
 
 # (brand, model_name, device_type, price_try)
 DEVICE_MODELS = [
@@ -83,36 +89,37 @@ PANEL_KW = {"Rooftop 3kW": 3.0, "Rooftop 4kW": 4.0, "Rooftop 5kW": 5.0,
 BATTERY_KWH = {"Home 5kWh": 5.0, "Home 10kWh": 10.0, "Home 7.5kWh": 7.5,
                "Home 13.5kWh": 13.5}
 
-FIRST_NAMES = ["James", "Emma", "Liam", "Olivia", "Noah", "Ava", "Ethan", "Sophia",
-               "Mason", "Mia", "Lucas", "Amelia", "Henry", "Harper", "Jack", "Evelyn",
-               "Owen", "Grace", "Leo", "Chloe", "Ryan", "Zoe", "Adam", "Lily",
-               "Nathan", "Hannah", "Caleb", "Nora", "Isaac", "Ella", "Julian", "Aria",
-               "Samuel", "Layla", "David", "Ruby", "Eric", "Alice", "Oscar", "Clara",
-               "Felix", "Stella", "Max", "Ivy", "Theo", "Rose", "Victor", "Hazel",
-               "Paul", "Nina"]
-LAST_NAMES = ["Smith", "Johnson", "Williams", "Brown", "Jones", "Miller", "Davis",
-              "Wilson", "Anderson", "Taylor", "Thomas", "Moore", "Martin", "Jackson",
-              "Thompson", "White", "Harris", "Clark", "Lewis", "Robinson", "Walker",
-              "Young", "Allen", "King", "Wright", "Scott", "Hill", "Green", "Adams",
-              "Baker", "Nelson", "Carter", "Mitchell", "Roberts", "Turner", "Phillips",
-              "Campbell", "Parker", "Evans", "Edwards", "Collins", "Stewart", "Morris",
-              "Murphy", "Cook", "Rogers", "Morgan", "Cooper", "Peterson", "Reed"]
-STREETS = ["Ataturk", "Cumhuriyet", "Istiklal", "Gazi", "Mimar Sinan", "Fatih",
-           "Bahar", "Lale", "Cicek", "Deniz", "Orman", "Park"]
-HOME_NAMES = ["Main Home", "Apartment", "Family House", "Summer House", "City Flat",
-              "Weekend House"]
-ROOM_TEMPLATES = [("Kitchen", "kitchen"), ("Kids Room", "bedroom"),
-                  ("Office", "office"), ("Guest Room", "bedroom"),
-                  ("Hallway", "hallway")]
+FIRST_NAMES = ["Ahmet", "Mehmet", "Mustafa", "Ali", "Hüseyin", "Emre", "Burak", "Can",
+               "Mert", "Kerem", "Oğuz", "Kaan", "Deniz", "Cem", "Serkan", "Yusuf",
+               "Murat", "Hakan", "Barış", "Onur", "Tolga", "Selim", "Furkan", "Emir",
+               "Ayşe", "Fatma", "Zeynep", "Elif", "Merve", "Selin", "Esra", "Derya",
+               "Büşra", "Ece", "Gizem", "Tuğba", "Nazlı", "İrem", "Ceren", "Damla",
+               "Sena", "Gamze", "Pınar", "Seda", "Aslı", "Melis", "Özge", "Dilara",
+               "Ebru", "Canan"]
+LAST_NAMES = ["Yılmaz", "Kaya", "Demir", "Şahin", "Çelik", "Yıldız", "Yıldırım", "Öztürk",
+              "Aydın", "Özdemir", "Arslan", "Doğan", "Kılıç", "Aslan", "Çetin", "Kara",
+              "Koç", "Kurt", "Özkan", "Şimşek", "Polat", "Özcan", "Korkmaz", "Erdoğan",
+              "Yavuz", "Can", "Acar", "Şen", "Aktaş", "Güler", "Bozkurt", "Tekin",
+              "Ünal", "Güneş", "Bulut", "Keskin", "Kaplan", "Avcı", "Uçar", "Turan",
+              "Işık", "Tunç", "Sarı", "Karaca", "Ateş", "Erdem", "Türk", "Altun",
+              "Kalkan", "Duman"]
+STREETS = ["Atatürk Cad.", "Cumhuriyet Cad.", "İstiklal Cad.", "Gazi Mustafa Kemal Blv.",
+           "Mimar Sinan Sk.", "Fatih Sk.", "Bahar Sk.", "Lale Sk.", "Çiçek Sk.",
+           "Deniz Sk.", "Orman Sk.", "Park Cad."]
+HOME_NAMES = ["Ev", "Daire", "Aile Evi", "Yazlık", "Şehir Dairesi", "Hafta Sonu Evi"]
+ROOM_TEMPLATES = [("Mutfak", "kitchen"), ("Çocuk Odası", "bedroom"),
+                  ("Çalışma Odası", "office"), ("Misafir Odası", "bedroom"),
+                  ("Antre", "hallway")]
 FAULT_TEXT = {
-    "ac": ["Air conditioner does not cool", "Strange noise from the indoor unit",
-           "Unit shuts down after a few minutes", "Remote command is ignored",
-           "Water leaking from the indoor unit"],
-    "sensor": ["Sensor reports wrong temperature", "Occupancy never detected",
-               "Sensor lost connection"],
-    "panel": ["Production is much lower than expected", "Inverter shows an error code"],
-    "battery": ["Battery does not charge fully", "Charge level drops too fast",
-                "Battery stuck in backup mode"],
+    "ac": ["Klima soğutmuyor", "İç üniteden garip bir ses geliyor",
+           "Cihaz birkaç dakika sonra kendiliğinden kapanıyor",
+           "Uygulamadan gönderilen komutlara yanıt vermiyor",
+           "İç üniteden su damlatıyor"],
+    "sensor": ["Sensör yanlış sıcaklık gösteriyor", "Odada kimse olmasa da dolu görünüyor",
+               "Sensörün bağlantısı kopuyor"],
+    "panel": ["Üretim beklenenden çok düşük", "İnvertör hata kodu veriyor"],
+    "battery": ["Batarya tam şarj olmuyor", "Şarj seviyesi çok hızlı düşüyor",
+                "Batarya yedek modunda takılı kalıyor"],
 }
 
 
@@ -127,6 +134,14 @@ def rand_date(a, b):
 
 def rand_dt(a, b):
     return a + timedelta(seconds=random.randint(0, int((b - a).total_seconds())))
+
+
+TR_ASCII = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
+
+
+def email_part(text):
+    """Turkish name -> e-mail safe text (lower case, no Turkish characters)."""
+    return text.translate(TR_ASCII).lower().replace(" ", "")
 
 
 def hash_pw(uid, pw):
@@ -171,22 +186,22 @@ for city, names in DISTRICTS.items():
 # app_user (1 = admin, 2..5 = staff, 6 = demo customer, rest = customers)
 # --------------------------------------------------------------------------
 STAFF = [(1, "Admin", "SmartAir", "admin@smartair.com"),
-         (2, "Emily", "Carter", "emily.carter@smartair.com"),
-         (3, "Daniel", "Brooks", "daniel.brooks@smartair.com"),
-         (4, "Olivia", "Hayes", "olivia.hayes@smartair.com"),
-         (5, "Marcus", "Reed", "marcus.reed@smartair.com")]
+         (2, "Elif", "Kaya", "elif.kaya@smartair.com"),
+         (3, "Burak", "Demir", "burak.demir@smartair.com"),
+         (4, "Zeynep", "Arslan", "zeynep.arslan@smartair.com"),
+         (5, "Emre", "Koç", "emre.koc@smartair.com")]
 users = []
 for uid, fn, ln, em in STAFF:
     users.append((uid, fn, ln, em, f"+90530111{uid:04d}", hash_pw(uid, "admin123"),
                   "admin", date(2024, 1, 10) + timedelta(days=uid * 7)))
-users.append((6, "Demo", "User", "demo@smartair.com", "+905302220006",
+users.append((6, "Ayşe", "Yılmaz", "demo@smartair.com", "+905302220006",
               hash_pw(6, "demo123"), "customer", date(2024, 3, 15)))
 for uid in range(7, N_USERS + 1):
     fn, ln = random.choice(FIRST_NAMES), random.choice(LAST_NAMES)
     phone = None if random.random() < 0.10 else (
         "+90" + random.choice(["530", "532", "535", "541", "542", "505", "507"])
         + f"{random.randint(0, 9999999):07d}")
-    users.append((uid, fn, ln, f"{fn}.{ln}{uid}@example.com".lower(), phone,
+    users.append((uid, fn, ln, f"{email_part(fn)}.{email_part(ln)}{uid}@example.com", phone,
                   hash_pw(uid, "customer123"), "customer",
                   rand_date(date(2024, 1, 1), date(2026, 10, 31))))
 customer_ids = list(range(6, N_USERS + 1))
@@ -199,7 +214,7 @@ member_rows, room_rows = [], []
 owners = [6] + random.sample(range(7, N_USERS + 1), N_HOMES - 1)
 for hid in range(1, N_HOMES + 1):
     if hid == 1:
-        city, dist = "Ankara", "Cankaya"
+        city, dist = "Ankara", "Çankaya"
         area, budget = 120.0, 2500.00
     else:
         city = pick(CITY_WEIGHT.items())
@@ -207,10 +222,10 @@ for hid in range(1, N_HOMES + 1):
         area = round(random.uniform(45, 220), 1)
         budget = None if random.random() < 0.4 else \
             float(round(random.uniform(800, 6000) / 50) * 50)
-    addr = f"{random.randint(1, 120)} {random.choice(STREETS)} St., {dist}, {city}"
+    addr = f"{random.choice(STREETS)} No:{random.randint(1, 120)}, {dist}/{city}"
     homes.append({"id": hid, "city": city, "district": dist,
                   "district_id": district_ids[(city, dist)], "area": area,
-                  "budget": budget, "name": "Main Home" if hid == 1 else
+                  "budget": budget, "name": "Ankara Evi" if hid == 1 else
                   random.choice(HOME_NAMES), "address": addr})
     # members: owner + a few others
     mem = {owners[hid - 1]: "owner"}
@@ -226,7 +241,7 @@ for hid in range(1, N_HOMES + 1):
         member_rows.append((u, hid, r))
     # rooms
     n_rooms = 4 if hid == 1 else random.randint(3, 6)
-    chosen = [("Living Room", "living"), ("Master Bedroom", "bedroom")]
+    chosen = [("Salon", "living"), ("Yatak Odası", "bedroom")]
     chosen += random.sample(ROOM_TEMPLATES, n_rooms - 2)
     rooms[hid] = []
     for no, (rn, rt) in enumerate(chosen, 1):
@@ -461,7 +476,7 @@ for _ in range(N_ORDERS):
     mid = random.randint(1, len(DEVICE_MODELS))
     status = pick([("completed", 75), ("pending", 10), ("cancelled", 15)])
     when = rand_dt(NOW - timedelta(days=14), NOW) if status == "pending" else \
-        rand_dt(datetime(2025, 1, 1, tzinfo=TZ), NOW)
+        rand_dt(NOW - timedelta(days=365), NOW)
     price = DEVICE_MODELS[mid - 1][3] * random.choice([0.92, 0.95, 1.0, 1.0, 1.0, 1.04])
     qty = pick([(1, 80), (2, 15), (3, 3), (4, 2)])
     orders.append((when, uid, mid, qty, round(price, 2), status))
@@ -502,7 +517,7 @@ for rid, (opened, d, uid) in enumerate(fault_inputs, 1):
 home_districts = sorted({h["district_id"] for h in homes})
 outages = []
 for _ in range(N_RANDOM_OUTAGES):
-    start = rand_dt(datetime(2025, 6, 1, tzinfo=TZ), datetime(2026, 12, 15, tzinfo=TZ))
+    start = rand_dt(NOW - timedelta(days=180), NOW + timedelta(days=25))
     start = start.replace(hour=random.randint(8, 16), minute=0, second=0, microsecond=0)
     outages.append((random.choice(home_districts), start,
                     start + timedelta(hours=random.randint(2, 8))))
@@ -511,9 +526,9 @@ for _ in range(12):                                   # upcoming, next 3 weeks
         hour=random.randint(8, 16), minute=0, second=0, microsecond=0)
     outages.append((random.choice(home_districts), start,
                     start + timedelta(hours=random.randint(2, 8))))
-cankaya = district_ids[("Ankara", "Cankaya")]          # demo user's district
-outages.append((cankaya, datetime(2026, 11, 23, 10, 0, tzinfo=TZ),
-                datetime(2026, 11, 23, 16, 0, tzinfo=TZ)))
+cankaya = district_ids[("Ankara", "Çankaya")]          # demo user's district
+demo_start = (NOW + timedelta(days=2)).replace(hour=10)   # always 2 days ahead
+outages.append((cankaya, demo_start, demo_start + timedelta(hours=6)))
 outages.sort(key=lambda r: r[1])
 
 # --------------------------------------------------------------------------
