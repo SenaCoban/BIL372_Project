@@ -1,4 +1,4 @@
-"""SmartAir entry point: login screen and (later) role-based menus."""
+"""SmartAir entry point: login screen and role-based menus."""
 import streamlit as st
 
 import auth
@@ -27,13 +27,44 @@ def show_login():
             st.rerun()
 
 
+def sign_out():
+    st.session_state.clear()
+    st.rerun()
+
+
+CUSTOMER_MENU = {
+    "My home": [
+        st.Page("views/home.py", title="Home", icon=":material/home:", default=True),
+        st.Page("views/control.py", title="Device Control", icon=":material/thermostat:"),
+        st.Page("views/schedules.py", title="Comfort Schedules", icon=":material/schedule:"),
+        st.Page("views/energy.py", title="Energy", icon=":material/bolt:"),
+        st.Page("views/reports.py", title="Reports", icon=":material/bar_chart:"),
+    ],
+    "Services": [
+        st.Page("views/store.py", title="Store", icon=":material/shopping_cart:"),
+        st.Page("views/faults.py", title="Fault Reports", icon=":material/build:"),
+        st.Page("views/account.py", title="Account", icon=":material/person:"),
+    ],
+}
+
+ADMIN_MENU = {
+    "Management": [
+        st.Page("views/admin_users.py", title="User Management", icon=":material/group:", default=True),
+        st.Page("views/admin_products.py", title="Products & Stock", icon=":material/inventory_2:"),
+        st.Page("views/admin_faults.py", title="Fault Management", icon=":material/build:"),
+        st.Page("views/admin_outages.py", title="Planned Outages", icon=":material/power_off:"),
+        st.Page("views/admin_analysis.py", title="Analytics", icon=":material/analytics:"),
+    ],
+}
+
 user = st.session_state.get("user")
 
 if user is None:
-    show_login()
+    page = st.navigation([st.Page(show_login, title="Sign in", icon=":material/login:")])
 else:
-    st.title(f"Welcome, {user['name']}")
-    st.write("Account type:", user["account_type"])
-    if st.button("Sign out"):
-        st.session_state.clear()
-        st.rerun()
+    menu = ADMIN_MENU if user["account_type"] == "admin" else CUSTOMER_MENU
+    menu = {**menu, "Session": [st.Page(sign_out, title="Sign out", icon=":material/logout:")]}
+    page = st.navigation(menu)
+    st.sidebar.markdown(f"**{user['name']}**  \n{user['email']}")
+
+page.run()
