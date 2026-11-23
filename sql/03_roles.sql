@@ -85,6 +85,8 @@ GRANT INSERT ON command, purchase_order, fault_report TO smartair_customer;
 GRANT UPDATE (status) ON purchase_order TO smartair_customer;
 GRANT UPDATE (stock)  ON device_model   TO smartair_customer;
 
+GRANT UPDATE (status) ON device         TO smartair_customer;   -- fault report transaction
+
 -- Removing a member from a home
 GRANT DELETE ON home_member TO smartair_customer;
 
