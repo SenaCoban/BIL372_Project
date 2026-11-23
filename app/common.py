@@ -29,15 +29,16 @@ def show_db_error(error):
 
 
 def show_steps(steps):
-    """Show the steps of a transaction (BEGIN ... COMMIT) in a code box, for the demo."""
-    st.code("\n".join(steps), language=None)
+    """Show the steps of a transaction (BEGIN ... COMMIT) in a collapsed box, for the demo."""
+    with st.expander("Transaction details"):
+        st.code("\n".join(steps), language=None)
 
 
 def pick_home():
     """Home selector in the sidebar. Returns the selected home of the logged-in user."""
     homes = db.query(
         "customer",
-        """SELECT h.home_id, h.name, h.district_id, d.city, d.name AS district,
+        """SELECT h.home_id, h.name, h.address, h.district_id, d.city, d.name AS district,
                   hm.member_role, h.monthly_budget_try
            FROM home_member hm
            JOIN home h     ON h.home_id = hm.home_id
@@ -49,7 +50,12 @@ def pick_home():
     if homes.empty:
         st.info("You are not a member of any home yet.")
         st.stop()
-    labels = [f"{r['name']} ({r['district']}, {r['city']})" for _, r in homes.iterrows()]
+    # Homes are shown by location. If two homes are in the same district, the address is added.
+    places = [f"{r['district']}, {r['city']}" for _, r in homes.iterrows()]
+    labels = [
+        f"{place} · {homes.iloc[i]['address']}" if places.count(place) > 1 else place
+        for i, place in enumerate(places)
+    ]
     index = st.sidebar.selectbox(
         "Home", range(len(labels)), format_func=lambda i: labels[i], key="home_index"
     )
