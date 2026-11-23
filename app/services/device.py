@@ -127,3 +127,135 @@ def list_room_conditions(home_id):
            ORDER BY r.room_no""",
         (home_id,),
     )
+
+    # Day numbers used in comfort_schedule.day_of_week (1 = Monday ... 7 = Sunday)
+DAY_NAMES = {1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday",
+             5: "Friday", 6: "Saturday", 7: "Sunday"}
+
+
+def list_schedules(device_id):
+    """Weekly comfort schedule of one air conditioner, ordered by day and time."""
+    return db.query(
+        "customer",
+        """SELECT schedule_id, day_of_week, start_time, mode, target_temp,
+                  CASE WHEN is_active THEN 'On' ELSE 'Off' END AS status
+           FROM comfort_schedule
+           WHERE device_id = ?
+           ORDER BY day_of_week, start_time""",
+        (device_id,),
+    )
+
+
+def add_schedules(user_id, device_id, days, start_time, mode, target_temp, steps):
+    """TRANSACTION: add the same program for several days in one go.
+
+    BEGIN -> INSERT comfort_schedule (one row per day) -> COMMIT
+    If one day already has a program at that time, UNIQUE (device_id, day_of_week,
+    start_time) is broken and every row of this call is rolled back.
+    'steps' is filled while running, so the screen can show it even after an error.
+    """
+    steps.append("BEGIN")
+    try:
+        with db.transaction("customer") as cur:
+            # Only the owner or a member of the home may add a program.
+            cur.execute(
+                f"SELECT 1 FROM air_conditioner WHERE device_id = ? AND {_CAN_CONTROL}",
+                (device_id, user_id),
+            )
+            if cur.fetchone() is None:
+                raise PermissionError("You cannot change this device. Guests can only view devices.")
+            for day in days:
+                steps.append(f"INSERT INTO comfort_schedule  ({DAY_NAMES[day]} {start_time:%H:%M})")
+                cur.execute(
+                    "INSERT INTO comfort_schedule (device_id, day_of_week, start_time, mode, target_temp) "
+                    "VALUES (?, ?, CAST(? AS TIME), ?, ?)",
+                    (device_id, day, start_time.strftime("%H:%M"), mode, target_temp),
+                )
+    except Exception:
+        steps.append("ERROR -> ROLLBACK (no row was saved)")
+        raise
+    steps.append("COMMIT")
+
+
+def set_schedule_active(user_id, schedule_id, active):
+    """Turn one program on or off. Returns False when the user may not change it."""
+    return db.execute(
+        "customer",
+        f"UPDATE comfort_schedule SET is_active = ? WHERE schedule_id = ? AND {_CAN_CONTROL}",
+        (active, schedule_id, user_id),
+    ) > 0
+
+
+def delete_schedule(user_id, schedule_id):
+    """Delete one program. Returns False when the user may not change it."""
+    return db.execute(
+        "customer",
+        f"DELETE FROM comfort_schedule WHERE schedule_id = ? AND {_CAN_CONTROL}",
+        (schedule_id, user_id),
+    ) > 0
+
+def list_devices(home_id):
+    """All devices of a home (air conditioners, sensors, panels, batteries)."""
+    return db.query(
+        "customer",
+        """SELECT device_id, device_type, COALESCE(room_name, '-') AS room_name, brand, model_name, serial_no, status
+           FROM v_device_overview
+           WHERE home_id = ?
+           ORDER BY device_type, room_no""",
+        (home_id,),
+    )
+
+
+def list_fault_reports(home_id):
+    """Fault reports of the devices of a home, newest first."""
+    return db.query(
+        "customer",
+        """SELECT fr.report_id, fr.opened_at, v.device_type, COALESCE(v.room_name, '-') AS room_name,
+                  v.brand || ' ' || v.model_name AS device,
+                  fr.description, fr.status, fr.resolved_at,
+                  u.first_name || ' ' || u.last_name AS reported_by
+           FROM fault_report fr
+           JOIN v_device_overview v ON v.device_id = fr.device_id
+           JOIN app_user u ON u.user_id = fr.user_id
+           WHERE v.home_id = ?
+           ORDER BY fr.opened_at DESC""",
+        (home_id,),
+    )
+
+
+def report_fault(user_id, device_id, description, steps):
+    """TRANSACTION: open a fault report and mark the device as faulty.
+
+    BEGIN -> INSERT fault_report -> UPDATE device (status = 'faulty') -> COMMIT
+    Both changes are saved together or not at all: there is never a report
+    for an 'active' device, or a 'faulty' device without a report.
+    'steps' is filled while running, so the screen can show it even after an error.
+    """
+    steps.append("BEGIN")
+    try:
+        with db.transaction("customer") as cur:
+            # Business rule: one unresolved report per device is enough.
+            cur.execute(
+                "SELECT count(*) FROM fault_report WHERE device_id = ? AND status <> 'resolved'",
+                (device_id,),
+            )
+            if cur.fetchone()[0] > 0:
+                raise ValueError("This device already has an open fault report.")
+
+            cur.execute(
+                "INSERT INTO fault_report (device_id, user_id, description) VALUES (?, ?, ?)",
+                (device_id, user_id, description),
+            )
+            steps.append("INSERT INTO fault_report  (status = open)")
+
+            cur.execute(
+                f"UPDATE device SET status = 'faulty' WHERE device_id = ? AND {_CAN_CONTROL}",
+                (device_id, user_id),
+            )
+            steps.append(f"UPDATE device SET status = 'faulty'  -> {cur.rowcount} row")
+            if cur.rowcount == 0:
+                raise PermissionError("Only the owner or a member of the home can report a fault.")
+    except Exception:
+        steps.append("ERROR -> ROLLBACK (nothing was saved)")
+        raise
+    steps.append("COMMIT")
