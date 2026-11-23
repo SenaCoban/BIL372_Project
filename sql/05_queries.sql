@@ -4,6 +4,9 @@
 -- each one JOINs at least 3 tables and uses subqueries, GROUP BY / HAVING or
 -- window functions (see the "Techniques" line above each query).
 --
+-- Every query starts with a "-- name:" line and a one-line description.
+-- The Analytics screen splits this file at those lines.
+--
 --   Q1  Solar self-sufficiency ranking of homes within each city
 --   Q2  Energy wasted by air conditioners running in empty rooms
 --   Q3  Device models with a fault rate above the overall average
@@ -29,6 +32,8 @@
 -- Techniques: CTE (subquery), SUM ... FILTER, GROUP BY, RANK() OVER (PARTITION BY)
 -- Index used: idx_measurement_metric_time
 -- ---------------------------------------------------------------------------
+-- name: Q1 - Solar self-sufficiency ranking
+-- Share of AC consumption covered by solar panels (last 30 days), ranked within each city.
 WITH home_energy AS (
     SELECT d.home_id,
            SUM(ms.value) FILTER (WHERE ms.metric = 'energy_produced') AS produced_kwh,
@@ -68,6 +73,8 @@ ORDER BY dt.city, rank_in_city;
 --             GROUP BY / HAVING
 -- Index used: idx_measurement_metric_time, UNIQUE (device_id, metric, measured_at)
 -- ---------------------------------------------------------------------------
+-- name: Q2 - Energy wasted in empty rooms
+-- Homes where more than 10 % of the AC energy was used while the room was empty (last 30 days).
 SELECT h.home_id,
        dt.city,
        COUNT(DISTINCT acd.device_id)                                 AS ac_count,
@@ -106,6 +113,8 @@ LIMIT 20;
 --             DENSE_RANK() OVER
 -- Index used: idx_device_model, idx_fault_device
 -- ---------------------------------------------------------------------------
+-- name: Q3 - Fault-prone device models
+-- Models whose faults per 100 devices are above the average of all devices (last 365 days).
 SELECT m.model_id,
        m.brand,
        m.model_name,
@@ -142,6 +151,8 @@ ORDER BY fault_rank, m.model_id;
 -- Index used: idx_outage_district_time, idx_home_district, idx_device_home,
 --             UNIQUE (device_id, metric, measured_at)
 -- ---------------------------------------------------------------------------
+-- name: Q4 - Battery readiness for planned outages
+-- Homes with a battery and an outage in the next 14 days: how many hours the battery can run the ACs.
 WITH upcoming AS (
     SELECT outage_id, district_id, starts_at, ends_at
     FROM planned_outage
@@ -207,6 +218,8 @@ ORDER BY u.starts_at, covers_outage, h.home_id;
 --             AND CURRENT ROW) window function, GROUP BY / HAVING
 -- Index used: UNIQUE (device_id, metric, measured_at), idx_measurement_metric_time
 -- ---------------------------------------------------------------------------
+-- name: Q5 - Rooms far from their target temperature
+-- Rooms whose 3-hour moving average temperature is more than 1 degree away from the AC target (last 7 days).
 WITH smoothed AS (
     SELECT sd.home_id,
            sd.room_no,
