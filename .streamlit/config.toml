@@ -1,0 +1,18 @@
+# SmartAir theme. Streamlit reads this file when it starts.
+
+[theme]
+base = "light"                        # light theme as the starting point
+primaryColor = "#0E7C86"              # buttons, selected checkbox, active elements
+backgroundColor = "#F7FAFB"           # page background
+secondaryBackgroundColor = "#E6F1F3"  # input boxes, table header
+textColor = "#1B2A33"                 # main text
+borderColor = "#D3E3E6"               # borders of boxes and tables
+baseRadius = "medium"                 # corner roundness: none, small, medium, large, full
+chartCategoricalColors = ["#0E7C86", "#aa4161", "#5AB1BB", "#aa4161"]   # chart series colors, in order
+
+[theme.sidebar]
+backgroundColor = "#0F3D46"           # dark left menu
+secondaryBackgroundColor = "#1A5260"  # the Home selector in the menu
+textColor = "#E8F4F6"                 # menu text
+borderColor = "#2A6573"
+linkColor = "#9FD8E0"                 # the e-mail under the user name

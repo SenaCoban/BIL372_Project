@@ -32,6 +32,12 @@ def set_ac(user_id, device_id, target_temp, mode):
     """
     steps = ["BEGIN"]
     with db.transaction("customer") as cur:
+
+                # A faulty or inactive device cannot receive commands.
+        cur.execute("SELECT status FROM device WHERE device_id = ?", (device_id,))
+        status = cur.fetchone()[0]
+        if status != "active":
+            raise PermissionError(f"This air conditioner is {status}. Only active devices can be controlled.")
         cur.execute(
             f"UPDATE air_conditioner SET target_temp = ?, mode = ? "
             f"WHERE device_id = ? AND {_CAN_CONTROL}",

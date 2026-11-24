@@ -1,9 +1,8 @@
 """Fault Reports screen (Merve): report a broken device and follow the reports of the home."""
 import pyodbc
 import streamlit as st
-
-from common import current_user, page_header, pick_home, show_db_error, show_steps
 from services import device
+from common import as_text, current_user, page_header, pick_home, show_db_error, show_steps
 
 TYPE_NAMES = {"ac": "Air conditioner", "sensor": "Sensor", "panel": "Solar panel", "battery": "Battery"}
 
@@ -67,16 +66,14 @@ if reports.empty:
     st.info("No fault report yet.")
 else:
     st.dataframe(
-        reports.assign(device_type=reports["device_type"].map(TYPE_NAMES)).rename(columns={
+        as_text(reports.assign(device_type=reports["device_type"].map(TYPE_NAMES)), {
+            "opened_at": "{:%Y-%m-%d %H:%M}", "resolved_at": "{:%Y-%m-%d %H:%M}",
+        }).rename(columns={
             "report_id": "No", "opened_at": "Opened at", "device_type": "Type", "room_name": "Room",
             "device": "Device", "description": "Problem", "status": "Status",
             "resolved_at": "Resolved at", "reported_by": "Reported by",
         }),
         hide_index=True,
         width="stretch",
-        column_config={
-            "Opened at": st.column_config.DatetimeColumn(format="YYYY-MM-DD HH:mm"),
-            "Resolved at": st.column_config.DatetimeColumn(format="YYYY-MM-DD HH:mm"),
-        },
     )
     st.caption("A technician (admin) updates the status. When a report is resolved, the device becomes active again.")

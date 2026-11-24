@@ -1,8 +1,8 @@
 """Shared helpers used by every screen."""
 import pyodbc
 import streamlit as st
-
 import db
+import pandas as pd
 
 # Electricity price assumption used in all cost and budget calculations
 TARIFF_TL_PER_KWH = 3.00
@@ -60,3 +60,14 @@ def pick_home():
         "Home", range(len(labels)), format_func=lambda i: labels[i], key="home_index"
     )
     return homes.iloc[index]
+
+def as_text(df, formats):
+    """Turn a table into text for display: format the values and show '–' in empty cells.
+
+    formats: {column: format}, e.g. {"temperature": "{:.1f} °C"}. Other columns are shown as they are.
+    """
+    out = df.copy()
+    for column in out.columns:
+        fmt = formats.get(column, "{}")
+        out[column] = ["–" if pd.isna(value) else fmt.format(value) for value in out[column]]
+    return out

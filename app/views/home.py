@@ -1,8 +1,7 @@
 
 """Home screen (Merve): energy summary and room conditions of the selected home."""
 import streamlit as st
-
-from common import page_header, pick_home
+from common import as_text, page_header, pick_home
 from services import device
 
 home = pick_home()
@@ -30,17 +29,20 @@ if summary["last_reading"] is not None:
 st.subheader("Rooms")
 rooms = device.list_room_conditions(int(home["home_id"]))
 st.dataframe(
-    rooms.rename(columns={
+    as_text(rooms, {
+        "temperature": "{:.1f} °C", "occupancy": "{:.0f}",
+        "target_temp": "{:.1f} °C", "measured_at": "{:%Y-%m-%d %H:%M}",
+    }).rename(columns={
         "room": "Room", "temperature": "Temperature", "occupancy": "People",
         "target_temp": "AC target", "mode": "AC mode", "measured_at": "Measured at",
     }),
     hide_index=True,
     width="stretch",
     column_config={
-        "Temperature": st.column_config.NumberColumn(format="%.1f °C"),
-        "People": st.column_config.NumberColumn(format="%d"),
-        "AC target": st.column_config.NumberColumn(format="%.1f °C"),
-        "Measured at": st.column_config.DatetimeColumn(format="YYYY-MM-DD HH:mm"),
+        # Numbers became text, so align them to the right again
+        "Temperature": st.column_config.TextColumn(alignment="right"),
+        "People": st.column_config.TextColumn(alignment="right"),
+        "AC target": st.column_config.TextColumn(alignment="right"),
     },
 )
 st.caption("Rooms without a sensor or an air conditioner are shown empty.")
