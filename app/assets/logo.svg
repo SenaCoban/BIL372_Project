@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="240" height="56" viewBox="0 0 240 56">
-  <!-- Icon: a sun and three air-flow lines -->
+  <!-- Icon: a house with two air-flow lines inside -->
   <rect x="2" y="4" width="48" height="48" rx="12" fill="#0E7C86"/>
-  <circle cx="37" cy="17" r="6" fill="#F2A541"/>
-  <g fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round">
-    <path d="M11 24 Q17 20 23 24 T35 24"/>
-    <path d="M11 32 Q17 28 23 32 T35 32 T43 32"/>
-    <path d="M11 40 Q17 36 23 40 T35 40"/>
+  <path d="M11 28 L26 15 L41 28" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M15 26 V42 H37 V26" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linejoin="round"/>
+  <g fill="none" stroke="#9FD8E0" stroke-width="2.6" stroke-linecap="round">
+    <path d="M19 32 Q22.5 29.5 26 32 T33 32"/>
+    <path d="M19 37.5 Q22.5 35 26 37.5 T33 37.5"/>
   </g>
   <!-- Name -->
-  <text x="62" y="37" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="26" font-weight="700" fill="#E8F4F6">Smart<tspan fill="#5AB1BB">Air</tspan></text>
+  <text x="62" y="37" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="26" font-weight="700" fill="#E8F4F6">SmartAir</text>
 </svg>
