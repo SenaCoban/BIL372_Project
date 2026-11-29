@@ -1,0 +1,214 @@
+Sayfalama kullanımı kapalı.
+SET
+ANALYZE
+
+==================================================================
+TEST 1  Latest 20 commands of one device (Device Control screen)
+        Index: idx_command_device_time ON command (device_id, issued_at DESC)
+==================================================================
+--- WITH index
+                                                                  QUERY PLAN                                                                  
+----------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.42..76.41 rows=20 width=41) (actual time=2.142..2.173 rows=20 loops=1)
+   ->  Index Scan using idx_command_device_time on command  (cost=0.42..1394.81 rows=367 width=41) (actual time=2.138..2.167 rows=20 loops=1)
+         Index Cond: (device_id = 1)
+ Planning Time: 1.016 ms
+ Execution Time: 2.226 ms
+(5 satır)
+
+--- WITHOUT index
+BEGIN
+DROP INDEX
+                                                             QUERY PLAN                                                              
+-------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=5979.64..5981.94 rows=20 width=41) (actual time=75.848..81.427 rows=20 loops=1)
+   ->  Gather Merge  (cost=5979.64..6004.48 rows=216 width=41) (actual time=75.846..81.423 rows=20 loops=1)
+         Workers Planned: 1
+         Workers Launched: 1
+         ->  Sort  (cost=4979.63..4980.17 rows=216 width=41) (actual time=18.925..18.927 rows=10 loops=2)
+               Sort Key: issued_at DESC
+               Sort Method: top-N heapsort  Memory: 27kB
+               Worker 0:  Sort Method: quicksort  Memory: 25kB
+               ->  Parallel Seq Scan on command  (cost=0.00..4973.88 rows=216 width=41) (actual time=0.007..18.758 rows=206 loops=2)
+                     Filter: (device_id = 1)
+                     Rows Removed by Filter: 149794
+ Planning Time: 1.394 ms
+ Execution Time: 81.479 ms
+(13 satır)
+
+ROLLBACK
+
+==================================================================
+TEST 2  Average room temperature per sensor, last 24 hours
+        Index: idx_measurement_metric_time ON measurement (metric, measured_at)
+==================================================================
+--- WITH index
+                                                                     QUERY PLAN                                                                     
+----------------------------------------------------------------------------------------------------------------------------------------------------
+ HashAggregate  (cost=13295.76..13320.28 rows=1635 width=36) (actual time=7.288..7.628 rows=648 loops=1)
+   Group Key: device_id
+   Batches: 1  Memory Usage: 321kB
+   ->  Bitmap Heap Scan on measurement  (cost=220.74..13217.56 rows=15640 width=9) (actual time=0.663..2.976 rows=14904 loops=1)
+         Recheck Cond: (((metric)::text = 'temperature'::text) AND (measured_at >= (now() - '24:00:00'::interval)))
+         Heap Blocks: exact=462
+         ->  Bitmap Index Scan on idx_measurement_metric_time  (cost=0.00..216.83 rows=15640 width=0) (actual time=0.606..0.606 rows=14904 loops=1)
+               Index Cond: (((metric)::text = 'temperature'::text) AND (measured_at >= (now() - '24:00:00'::interval)))
+ Planning Time: 1.597 ms
+ Execution Time: 7.781 ms
+(10 satır)
+
+--- WITHOUT index
+BEGIN
+DROP INDEX
+                                                                    QUERY PLAN                                                                    
+--------------------------------------------------------------------------------------------------------------------------------------------------
+ Finalize GroupAggregate  (cost=24595.32..25025.89 rows=1635 width=36) (actual time=107.430..114.540 rows=648 loops=1)
+   Group Key: device_id
+   ->  Gather Merge  (cost=24595.32..24976.84 rows=3270 width=36) (actual time=107.414..113.515 rows=1944 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         ->  Sort  (cost=23595.29..23599.38 rows=1635 width=36) (actual time=70.172..70.204 rows=648 loops=3)
+               Sort Key: device_id
+               Sort Method: quicksort  Memory: 85kB
+               Worker 0:  Sort Method: quicksort  Memory: 85kB
+               Worker 1:  Sort Method: quicksort  Memory: 85kB
+               ->  Partial HashAggregate  (cost=23487.58..23508.02 rows=1635 width=36) (actual time=69.835..70.005 rows=648 loops=3)
+                     Group Key: device_id
+                     Batches: 1  Memory Usage: 321kB
+                     Worker 0:  Batches: 1  Memory Usage: 321kB
+                     Worker 1:  Batches: 1  Memory Usage: 321kB
+                     ->  Parallel Seq Scan on measurement  (cost=0.00..23455.00 rows=6517 width=9) (actual time=66.313..68.664 rows=4968 loops=3)
+                           Filter: (((metric)::text = 'temperature'::text) AND (measured_at >= (now() - '24:00:00'::interval)))
+                           Rows Removed by Filter: 451632
+ Planning Time: 1.357 ms
+ Execution Time: 114.672 ms
+(20 satır)
+
+ROLLBACK
+
+==================================================================
+TEST 3  Complex query Q4 (05_queries.sql): battery readiness for
+        planned outages. 6 tables, 2 LATERAL subqueries.
+        Index: UNIQUE (device_id, metric, measured_at) on measurement
+        (created by the UNIQUE constraint, used by both LATERAL subqueries)
+==================================================================
+--- WITH index
+                                                                                                                                                   QUERY PLAN                                                                                                                                                   
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=141150.78..141151.00 rows=89 width=170) (actual time=191.462..191.476 rows=84 loops=1)
+   Sort Key: planned_outage.starts_at, (((((b.capacity_kwh * GREATEST((ms.value - (b.min_reserve_pct)::numeric), '0'::numeric)) / '100'::numeric) / NULLIF((avg((sum(ms_1.value)))), '0'::numeric)) >= (EXTRACT(epoch FROM (planned_outage.ends_at - planned_outage.starts_at)) / '3600'::numeric))), h.home_id
+   Sort Method: quicksort  Memory: 32kB
+   ->  Nested Loop Left Join  (cost=1603.50..141147.90 rows=89 width=170) (actual time=3.543..191.275 rows=84 loops=1)
+         ->  Nested Loop  (cost=22.98..473.17 rows=89 width=49) (actual time=0.743..28.650 rows=84 loops=1)
+               ->  Hash Join  (cost=22.55..67.84 rows=89 width=48) (actual time=0.281..1.233 rows=84 loops=1)
+                     Hash Cond: (h.district_id = dt.district_id)
+                     ->  Hash Join  (cost=14.88..58.80 rows=127 width=19) (actual time=0.180..1.015 rows=126 loops=1)
+                           Hash Cond: (bd.home_id = h.home_id)
+                           ->  Hash Join  (cost=4.13..47.72 rows=127 width=15) (actual time=0.085..0.826 rows=126 loops=1)
+                                 Hash Cond: (bd.device_id = b.device_id)
+                                 ->  Seq Scan on device bd  (cost=0.00..39.29 rows=1635 width=8) (actual time=0.009..0.459 rows=1635 loops=1)
+                                       Filter: ((status)::text = 'active'::text)
+                                       Rows Removed by Filter: 148
+                                 ->  Hash  (cost=2.39..2.39 rows=139 width=11) (actual time=0.060..0.060 rows=139 loops=1)
+                                       Buckets: 1024  Batches: 1  Memory Usage: 15kB
+                                       ->  Seq Scan on battery b  (cost=0.00..2.39 rows=139 width=11) (actual time=0.008..0.022 rows=139 loops=1)
+                           ->  Hash  (cost=7.00..7.00 rows=300 width=8) (actual time=0.085..0.092 rows=300 loops=1)
+                                 Buckets: 1024  Batches: 1  Memory Usage: 20kB
+                                 ->  Seq Scan on home h  (cost=0.00..7.00 rows=300 width=8) (actual time=0.011..0.047 rows=300 loops=1)
+                     ->  Hash  (cost=7.41..7.41 rows=21 width=41) (actual time=0.092..0.094 rows=20 loops=1)
+                           Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                           ->  Hash Join  (cost=1.68..7.41 rows=21 width=41) (actual time=0.065..0.080 rows=20 loops=1)
+                                 Hash Cond: (planned_outage.district_id = dt.district_id)
+                                 ->  Seq Scan on planned_outage  (cost=0.00..5.67 rows=21 width=20) (actual time=0.025..0.034 rows=20 loops=1)
+                                       Filter: ((starts_at >= now()) AND (starts_at <= (now() + '14 days'::interval)))
+                                       Rows Removed by Filter: 143
+                                 ->  Hash  (cost=1.30..1.30 rows=30 width=21) (actual time=0.024..0.024 rows=30 loops=1)
+                                       Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                                       ->  Seq Scan on district dt  (cost=0.00..1.30 rows=30 width=21) (actual time=0.008..0.011 rows=30 loops=1)
+               ->  Limit  (cost=0.43..4.53 rows=1 width=13) (actual time=0.325..0.325 rows=1 loops=84)
+                     ->  Index Scan Backward using measurement_device_id_metric_measured_at_key on measurement ms  (cost=0.43..189.34 rows=46 width=13) (actual time=0.324..0.324 rows=1 loops=84)
+                           Index Cond: ((device_id = b.device_id) AND ((metric)::text = 'charge_level'::text))
+         ->  Aggregate  (cost=1580.52..1580.53 rows=1 width=32) (actual time=1.924..1.924 rows=1 loops=84)
+               ->  HashAggregate  (cost=1573.34..1578.95 rows=125 width=40) (actual time=1.866..1.908 rows=131 loops=84)
+                     Group Key: ms_1.measured_at
+                     Filter: (sum(ms_1.value) > '0'::numeric)
+                     Batches: 1  Memory Usage: 157kB
+                     Rows Removed by Filter: 32
+                     ->  Nested Loop  (cost=5.58..1571.47 rows=374 width=13) (actual time=0.465..1.754 rows=360 loops=84)
+                           ->  Index Scan using idx_device_home on device acd  (cost=0.28..8.38 rows=6 width=4) (actual time=0.007..0.013 rows=7 loops=84)
+                                 Index Cond: (home_id = h.home_id)
+                           ->  Bitmap Heap Scan on measurement ms_1  (cost=5.30..259.84 rows=68 width=17) (actual time=0.214..0.243 rows=54 loops=560)
+                                 Recheck Cond: ((device_id = acd.device_id) AND ((metric)::text = 'energy_consumed'::text) AND (measured_at >= (now() - '7 days'::interval)))
+                                 Heap Blocks: exact=30227
+                                 ->  Bitmap Index Scan on measurement_device_id_metric_measured_at_key  (cost=0.00..5.28 rows=68 width=0) (actual time=0.206..0.206 rows=54 loops=560)
+                                       Index Cond: ((device_id = acd.device_id) AND ((metric)::text = 'energy_consumed'::text) AND (measured_at >= (now() - '7 days'::interval)))
+ Planning Time: 12.814 ms
+ Execution Time: 191.887 ms
+(49 satır)
+
+--- WITHOUT index
+BEGIN
+ALTER TABLE
+                                                                                                                                                   QUERY PLAN                                                                                                                                                   
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=1529778.83..1529779.05 rows=89 width=170) (actual time=2218.716..2218.727 rows=84 loops=1)
+   Sort Key: planned_outage.starts_at, (((((b.capacity_kwh * GREATEST((ms.value - (b.min_reserve_pct)::numeric), '0'::numeric)) / '100'::numeric) / NULLIF((avg((sum(ms_1.value)))), '0'::numeric)) >= (EXTRACT(epoch FROM (planned_outage.ends_at - planned_outage.starts_at)) / '3600'::numeric))), h.home_id
+   Sort Method: quicksort  Memory: 32kB
+   ->  Nested Loop Left Join  (cost=16161.85..1529775.95 rows=89 width=170) (actual time=25.562..2218.524 rows=84 loops=1)
+         ->  Nested Loop  (cost=22.98..93408.06 rows=89 width=49) (actual time=0.280..5.753 rows=84 loops=1)
+               ->  Hash Join  (cost=22.55..67.84 rows=89 width=48) (actual time=0.245..1.446 rows=84 loops=1)
+                     Hash Cond: (h.district_id = dt.district_id)
+                     ->  Hash Join  (cost=14.88..58.80 rows=127 width=19) (actual time=0.156..1.213 rows=126 loops=1)
+                           Hash Cond: (bd.home_id = h.home_id)
+                           ->  Hash Join  (cost=4.13..47.72 rows=127 width=15) (actual time=0.071..0.998 rows=126 loops=1)
+                                 Hash Cond: (bd.device_id = b.device_id)
+                                 ->  Seq Scan on device bd  (cost=0.00..39.29 rows=1635 width=8) (actual time=0.007..0.560 rows=1635 loops=1)
+                                       Filter: ((status)::text = 'active'::text)
+                                       Rows Removed by Filter: 148
+                                 ->  Hash  (cost=2.39..2.39 rows=139 width=11) (actual time=0.051..0.052 rows=139 loops=1)
+                                       Buckets: 1024  Batches: 1  Memory Usage: 15kB
+                                       ->  Seq Scan on battery b  (cost=0.00..2.39 rows=139 width=11) (actual time=0.017..0.030 rows=139 loops=1)
+                           ->  Hash  (cost=7.00..7.00 rows=300 width=8) (actual time=0.079..0.080 rows=300 loops=1)
+                                 Buckets: 1024  Batches: 1  Memory Usage: 20kB
+                                 ->  Seq Scan on home h  (cost=0.00..7.00 rows=300 width=8) (actual time=0.009..0.043 rows=300 loops=1)
+                     ->  Hash  (cost=7.41..7.41 rows=21 width=41) (actual time=0.080..0.081 rows=20 loops=1)
+                           Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                           ->  Hash Join  (cost=1.68..7.41 rows=21 width=41) (actual time=0.057..0.072 rows=20 loops=1)
+                                 Hash Cond: (planned_outage.district_id = dt.district_id)
+                                 ->  Seq Scan on planned_outage  (cost=0.00..5.67 rows=21 width=20) (actual time=0.022..0.031 rows=20 loops=1)
+                                       Filter: ((starts_at >= now()) AND (starts_at <= (now() + '14 days'::interval)))
+                                       Rows Removed by Filter: 143
+                                 ->  Hash  (cost=1.30..1.30 rows=30 width=21) (actual time=0.021..0.021 rows=30 loops=1)
+                                       Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                                       ->  Seq Scan on district dt  (cost=0.00..1.30 rows=30 width=21) (actual time=0.007..0.010 rows=30 loops=1)
+               ->  Limit  (cost=0.43..1048.75 rows=1 width=13) (actual time=0.048..0.049 rows=1 loops=84)
+                     ->  Index Scan Backward using idx_measurement_metric_time on measurement ms  (cost=0.43..48223.10 rows=46 width=13) (actual time=0.046..0.046 rows=1 loops=84)
+                           Index Cond: ((metric)::text = 'charge_level'::text)
+                           Filter: (device_id = b.device_id)
+                           Rows Removed by Filter: 58
+         ->  Aggregate  (cost=16138.87..16138.88 rows=1 width=32) (actual time=26.331..26.331 rows=1 loops=84)
+               ->  GroupAggregate  (cost=16128.89..16137.31 rows=125 width=40) (actual time=26.170..26.315 rows=131 loops=84)
+                     Group Key: ms_1.measured_at
+                     Filter: (sum(ms_1.value) > '0'::numeric)
+                     Rows Removed by Filter: 32
+                     ->  Sort  (cost=16128.89..16129.83 rows=374 width=13) (actual time=26.136..26.153 rows=360 loops=84)
+                           Sort Key: ms_1.measured_at
+                           Sort Method: quicksort  Memory: 38kB
+                           ->  Hash Join  (cost=1559.33..16112.91 rows=374 width=13) (actual time=4.015..26.037 rows=360 loops=84)
+                                 Hash Cond: (ms_1.device_id = acd.device_id)
+                                 ->  Bitmap Heap Scan on measurement ms_1  (cost=1550.87..15812.21 rows=111067 width=17) (actual time=3.410..17.204 rows=109051 loops=84)
+                                       Recheck Cond: (((metric)::text = 'energy_consumed'::text) AND (measured_at >= (now() - '7 days'::interval)))
+                                       Heap Blocks: exact=281316
+                                       ->  Bitmap Index Scan on idx_measurement_metric_time  (cost=0.00..1523.10 rows=111067 width=0) (actual time=2.991..2.991 rows=109051 loops=84)
+                                             Index Cond: (((metric)::text = 'energy_consumed'::text) AND (measured_at >= (now() - '7 days'::interval)))
+                                 ->  Hash  (cost=8.38..8.38 rows=6 width=4) (actual time=0.010..0.010 rows=7 loops=84)
+                                       Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                       ->  Index Scan using idx_device_home on device acd  (cost=0.28..8.38 rows=6 width=4) (actual time=0.005..0.007 rows=7 loops=84)
+                                             Index Cond: (home_id = h.home_id)
+ Planning Time: 1.881 ms
+ Execution Time: 2218.972 ms
+(56 satır)
+
+ROLLBACK
+
+Done. All indexes are still in place (every DROP was rolled back).
