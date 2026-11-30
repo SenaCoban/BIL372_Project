@@ -197,7 +197,7 @@ BEGIN
     WHERE d.device_id = NEW.device_id;
 
     IF actual IS DISTINCT FROM expected THEN
-        RAISE EXCEPTION 'Cihaz % türü "%", bu tabloya sadece "%" eklenebilir',
+                RAISE EXCEPTION 'Device % is of type "%"; only "%" devices can be added to this table',
             NEW.device_id, actual, expected;
     END IF;
     RETURN NEW;
