@@ -61,7 +61,7 @@ else:
 
     selected = event.selection.rows          # positions of the selected rows, e.g. [3]
     if not selected:
-        st.caption("Select a row in the table to turn it on/off or delete it.")
+        st.caption("Select a row in the table to turn it on/off, edit or delete it.")
     else:
         row = schedules.iloc[selected[0]]
         schedule_id = int(row["schedule_id"])
@@ -82,6 +82,28 @@ else:
                 st.session_state["schedule_table_version"] = version + 1
                 st.rerun()
             st.error("You cannot change this program.")
+
+        # Edit the mode and the target temperature of the selected program.
+        # Day and time are not editable: delete the program and add it again instead.
+        modes = ["heat", "cool", "eco"]
+        with st.form(f"edit_schedule_{schedule_id}"):
+            col1, col2 = st.columns(2)
+            new_mode = col1.selectbox("Mode", modes, index=modes.index(row["mode"]),
+                                      key=f"edit_mode_{schedule_id}")
+            new_target = col2.number_input("Target (°C)", min_value=10.0, max_value=35.0,
+                                           value=float(row["target_temp"]), step=0.5,
+                                           key=f"edit_target_{schedule_id}")
+            saved = st.form_submit_button("Save changes", disabled=not can_edit)
+        if saved:
+            try:
+                if device.update_schedule(user_id, schedule_id, new_mode, new_target):
+                    st.session_state["schedule_result"] = {
+                        "message": f"Updated: {label} -> {new_mode} {new_target:g} °C"}
+                    st.session_state["schedule_table_version"] = version + 1
+                    st.rerun()
+                st.error("You cannot change this program.")
+            except pyodbc.Error as error:
+                show_db_error(error)
 
 # 3. Add the same program for several days (one transaction)
 st.subheader("Add a program")

@@ -1,6 +1,6 @@
 """SQL for the Device & Control module (Merve): air conditioners, schedules, fault reports."""
 import db
-
+ 
 # A customer may change a device only as 'owner' or 'member' of its home.
 # Guests can only view. Used as an extra WHERE condition in UPDATE statements.
 _CAN_CONTROL = """device_id IN (
@@ -8,8 +8,8 @@ _CAN_CONTROL = """device_id IN (
     FROM device d
     JOIN home_member hm ON hm.home_id = d.home_id
     WHERE hm.user_id = ? AND hm.member_role IN ('owner', 'member'))"""
-
-
+ 
+ 
 def list_air_conditioners(home_id):
     """Air conditioners of a home with their current settings."""
     return db.query(
@@ -20,11 +20,11 @@ def list_air_conditioners(home_id):
            ORDER BY room_no""",
         (home_id,),
     )
-
-
+ 
+ 
 def set_ac(user_id, device_id, target_temp, mode):
     """TRANSACTION: change an air conditioner's settings and log the commands.
-
+ 
     BEGIN -> UPDATE air_conditioner -> INSERT command (x2) -> COMMIT
     A target outside 16-30 breaks the CHECK constraint, so everything is
     rolled back and nothing is written to the command log either.
@@ -32,7 +32,7 @@ def set_ac(user_id, device_id, target_temp, mode):
     """
     steps = ["BEGIN"]
     with db.transaction("customer") as cur:
-
+ 
                 # A faulty or inactive device cannot receive commands.
         cur.execute("SELECT status FROM device WHERE device_id = ?", (device_id,))
         status = cur.fetchone()[0]
@@ -55,8 +55,8 @@ def set_ac(user_id, device_id, target_temp, mode):
             steps.append(f"INSERT INTO command  ({command_type} = {value})")
     steps.append("COMMIT")
     return steps
-
-
+ 
+ 
 def list_commands(device_id, limit=20):
     """Latest commands of one device (uses the index idx_command_device_time)."""
     return db.query(
@@ -70,8 +70,8 @@ def list_commands(device_id, limit=20):
            LIMIT ?""",
         (device_id, limit),
     )
-
-
+ 
+ 
 def get_energy_summary(home_id):
     """Solar production and AC consumption of a home in the 24 hours up to its latest reading,
     plus the latest battery level. Returns one row (a pandas Series)."""
@@ -106,8 +106,8 @@ def get_energy_summary(home_id):
         (home_id, home_id, home_id, home_id),
     )
     return df.iloc[0]
-
-
+ 
+ 
 def list_room_conditions(home_id):
     """Every room of a home with the latest temperature and occupancy from its sensor
     and the settings of its air conditioner (empty when the room has no device)."""
@@ -133,12 +133,12 @@ def list_room_conditions(home_id):
            ORDER BY r.room_no""",
         (home_id,),
     )
-
+ 
     # Day numbers used in comfort_schedule.day_of_week (1 = Monday ... 7 = Sunday)
 DAY_NAMES = {1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday",
              5: "Friday", 6: "Saturday", 7: "Sunday"}
-
-
+ 
+ 
 def list_schedules(device_id):
     """Weekly comfort schedule of one air conditioner, ordered by day and time."""
     return db.query(
@@ -150,11 +150,11 @@ def list_schedules(device_id):
            ORDER BY day_of_week, start_time""",
         (device_id,),
     )
-
-
+ 
+ 
 def add_schedules(user_id, device_id, days, start_time, mode, target_temp, steps):
     """TRANSACTION: add the same program for several days in one go.
-
+ 
     BEGIN -> INSERT comfort_schedule (one row per day) -> COMMIT
     If one day already has a program at that time, UNIQUE (device_id, day_of_week,
     start_time) is broken and every row of this call is rolled back.
@@ -181,8 +181,8 @@ def add_schedules(user_id, device_id, days, start_time, mode, target_temp, steps
         steps.append("ERROR -> ROLLBACK (no row was saved)")
         raise
     steps.append("COMMIT")
-
-
+ 
+ 
 def set_schedule_active(user_id, schedule_id, active):
     """Turn one program on or off. Returns False when the user may not change it."""
     return db.execute(
@@ -190,8 +190,8 @@ def set_schedule_active(user_id, schedule_id, active):
         f"UPDATE comfort_schedule SET is_active = ? WHERE schedule_id = ? AND {_CAN_CONTROL}",
         (active, schedule_id, user_id),
     ) > 0
-
-
+ 
+ 
 def delete_schedule(user_id, schedule_id):
     """Delete one program. Returns False when the user may not change it."""
     return db.execute(
@@ -199,7 +199,19 @@ def delete_schedule(user_id, schedule_id):
         f"DELETE FROM comfort_schedule WHERE schedule_id = ? AND {_CAN_CONTROL}",
         (schedule_id, user_id),
     ) > 0
-
+ 
+def update_schedule(user_id, schedule_id, mode, target_temp):
+    """Change the mode and the target temperature of one program.
+ 
+    Returns False when the user may not change it. A target outside 16-30
+    breaks the CHECK constraint and raises a database error.
+    """
+    return db.execute(
+        "customer",
+        f"UPDATE comfort_schedule SET mode = ?, target_temp = ? WHERE schedule_id = ? AND {_CAN_CONTROL}",
+        (mode, target_temp, schedule_id, user_id),
+    ) > 0
+ 
 def list_devices(home_id):
     """All devices of a home (air conditioners, sensors, panels, batteries)."""
     return db.query(
@@ -210,8 +222,8 @@ def list_devices(home_id):
            ORDER BY device_type, room_no""",
         (home_id,),
     )
-
-
+ 
+ 
 def list_fault_reports(home_id):
     """Fault reports of the devices of a home, newest first."""
     return db.query(
@@ -227,11 +239,11 @@ def list_fault_reports(home_id):
            ORDER BY fr.opened_at DESC""",
         (home_id,),
     )
-
-
+ 
+ 
 def report_fault(user_id, device_id, description, steps):
     """TRANSACTION: open a fault report and mark the device as faulty.
-
+ 
     BEGIN -> INSERT fault_report -> UPDATE device (status = 'faulty') -> COMMIT
     Both changes are saved together or not at all: there is never a report
     for an 'active' device, or a 'faulty' device without a report.
@@ -247,13 +259,13 @@ def report_fault(user_id, device_id, description, steps):
             )
             if cur.fetchone()[0] > 0:
                 raise ValueError("This device already has an open fault report.")
-
+ 
             cur.execute(
                 "INSERT INTO fault_report (device_id, user_id, description) VALUES (?, ?, ?)",
                 (device_id, user_id, description),
             )
             steps.append("INSERT INTO fault_report  (status = open)")
-
+ 
             cur.execute(
                 f"UPDATE device SET status = 'faulty' WHERE device_id = ? AND {_CAN_CONTROL}",
                 (device_id, user_id),
