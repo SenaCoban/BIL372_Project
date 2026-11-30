@@ -66,41 +66,49 @@ ORDER BY dt.city, rank_in_city;
 -- An air conditioner's hourly consumption is matched with the occupancy
 -- reading of the sensor in the same room at the same hour. Consumption while
 -- the room is empty (occupancy = 0) is counted as waste. Lists the homes
--- where more than 10 % of the AC energy was wasted.
+-- that wasted more than 10 % of their AC energy AND more than the average
+-- waste ratio of all homes (the average comes from a subquery).
 --
 -- Tables: measurement (x2), device (x2), device_model, home, district (7)
--- Techniques: self join on measurement, composite join on (home_id, room_no),
---             GROUP BY / HAVING
+-- Techniques: CTE, self join on measurement, composite join on (home_id, room_no),
+--             GROUP BY / HAVING, subquery (average waste ratio)
 -- Index used: idx_measurement_metric_time, UNIQUE (device_id, metric, measured_at)
 -- ---------------------------------------------------------------------------
 -- name: Q2 - Energy wasted in empty rooms
--- Homes where more than 10 % of the AC energy was used while the room was empty (last 30 days).
-SELECT h.home_id,
-       dt.city,
-       COUNT(DISTINCT acd.device_id)                                 AS ac_count,
-       ROUND(SUM(c.value), 1)                                        AS ac_kwh,
-       ROUND(SUM(c.value) FILTER (WHERE o.value = 0), 1)             AS wasted_kwh,
-       ROUND(100 * SUM(c.value) FILTER (WHERE o.value = 0)
-                 / SUM(c.value), 1)                                  AS wasted_pct
-FROM measurement c
-JOIN device acd       ON acd.device_id  = c.device_id
-JOIN device sd        ON sd.home_id     = acd.home_id      -- sensor in the same room
-                     AND sd.room_no     = acd.room_no
-JOIN device_model sm  ON sm.model_id    = sd.model_id
-                     AND sm.device_type = 'sensor'
-JOIN measurement o    ON o.device_id    = sd.device_id      -- occupancy at the same hour
-                     AND o.metric       = 'occupancy'
-                     AND o.measured_at  = c.measured_at
-JOIN home h           ON h.home_id      = acd.home_id
-JOIN district dt      ON dt.district_id = h.district_id
-WHERE c.metric = 'energy_consumed'
-  AND c.measured_at >= now() - INTERVAL '30 days'
-GROUP BY h.home_id, dt.city
-HAVING SUM(c.value) > 0
-   AND SUM(c.value) FILTER (WHERE o.value = 0) > 0.10 * SUM(c.value)
+-- Homes that wasted more than 10 % of their AC energy in empty rooms and more than the average home (last 30 days).
+WITH home_waste AS (
+    SELECT h.home_id,
+           dt.city,
+           COUNT(DISTINCT acd.device_id)                                AS ac_count,
+           SUM(c.value)                                                 AS ac_kwh,
+           COALESCE(SUM(c.value) FILTER (WHERE o.value = 0), 0)         AS wasted_kwh
+    FROM measurement c
+    JOIN device acd       ON acd.device_id  = c.device_id
+    JOIN device sd        ON sd.home_id     = acd.home_id      -- sensor in the same room
+                         AND sd.room_no     = acd.room_no
+    JOIN device_model sm  ON sm.model_id    = sd.model_id
+                         AND sm.device_type = 'sensor'
+    JOIN measurement o    ON o.device_id    = sd.device_id      -- occupancy at the same hour
+                         AND o.metric       = 'occupancy'
+                         AND o.measured_at  = c.measured_at
+    JOIN home h           ON h.home_id      = acd.home_id
+    JOIN district dt      ON dt.district_id = h.district_id
+    WHERE c.metric = 'energy_consumed'
+      AND c.measured_at >= now() - INTERVAL '30 days'
+    GROUP BY h.home_id, dt.city
+    HAVING SUM(c.value) > 0
+)
+SELECT home_id,
+       city,
+       ac_count,
+       ROUND(ac_kwh, 1)                       AS ac_kwh,
+       ROUND(wasted_kwh, 1)                   AS wasted_kwh,
+       ROUND(100 * wasted_kwh / ac_kwh, 1)    AS wasted_pct
+FROM home_waste
+WHERE wasted_kwh > 0.10 * ac_kwh
+  AND wasted_kwh / ac_kwh > (SELECT AVG(wasted_kwh / ac_kwh) FROM home_waste)   -- above the average home
 ORDER BY wasted_kwh DESC
 LIMIT 20;
-
 
 -- ---------------------------------------------------------------------------
 -- Q3  Fault-prone device models (last 365 days)
