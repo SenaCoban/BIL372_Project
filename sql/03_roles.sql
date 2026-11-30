@@ -68,8 +68,11 @@ GRANT SELECT ON district, app_user, home, home_member, room, device_model, devic
                 purchase_order, fault_report, planned_outage
     TO smartair_customer;
 
--- Own profile, homes, members and rooms
-GRANT INSERT, UPDATE ON app_user, home, home_member, room TO smartair_customer;
+-- Only the columns the application changes (least privilege):
+-- profile (Account), monthly budget (Reports), home members (Account)
+GRANT UPDATE (first_name, last_name, phone) ON app_user    TO smartair_customer;
+GRANT UPDATE (monthly_budget_try)           ON home        TO smartair_customer;
+GRANT INSERT, UPDATE (member_role)          ON home_member TO smartair_customer;
 
 -- Device control: only the settings columns can be changed
 GRANT UPDATE (target_temp, mode)              ON air_conditioner TO smartair_customer;
