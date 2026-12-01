@@ -4,6 +4,8 @@ import streamlit as st
 from common import as_text, current_user, page_header, show_db_error, show_steps
 from services import user_store
 
+TYPE_NAMES = {"ac": "Air conditioner", "sensor": "Sensor", "panel": "Solar panel", "battery": "Battery"}
+
 page_header("Store", "Order SmartAir devices")
 user_id = current_user()["user_id"]
 
@@ -15,10 +17,13 @@ if result:
 
 # --- Catalog -----------------------------------------------------------------
 st.subheader("Catalog")
-type_filter = st.selectbox("Device type", ["All", "ac", "sensor", "panel", "battery"])
+# The box shows readable names; the database still gets the code value ('ac', 'sensor', ...)
+type_filter = st.selectbox("Device type", ["All", *TYPE_NAMES],
+                           format_func=lambda t: TYPE_NAMES.get(t, t))
 models = user_store.list_models(None if type_filter == "All" else type_filter)
 st.dataframe(
-    as_text(models.drop(columns="model_id"), {"price": "{:,.2f} TL"}).rename(columns={
+    as_text(models.drop(columns="model_id").assign(device_type=models["device_type"].map(TYPE_NAMES)),
+            {"price": "{:,.2f} TL"}).rename(columns={
         "brand": "Brand", "model_name": "Model", "device_type": "Type",
         "price": "Price", "stock": "In stock",
     }),
