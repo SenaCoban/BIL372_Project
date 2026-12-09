@@ -106,7 +106,8 @@ else:
         backup = outages["backup_hours"].astype(float)
         table["Battery can run the ACs (h)"] = backup.round(1)
         table["Covers the outage"] = [
-            "Yes" if b >= h else "No" for b, h in zip(backup, table["Duration (h)"])
+            "-" if pd.isna(b) else ("Yes" if b >= h else "No")
+            for b, h in zip(backup, table["Duration (h)"])
         ]
     st.dataframe(
         table, hide_index=True, width="stretch",
@@ -119,10 +120,13 @@ else:
     )
     if has_battery:
         first = outages.iloc[0]
+        load = first["avg_ac_kwh_per_hour"]
+        load_text = ("no AC use in the last 7 days" if pd.isna(load)
+                     else f"{float(load):.2f} kWh per hour")
         st.caption(
             f"Usable energy = (charge {float(first['charge_pct']):.0f} % − reserve) × capacity "
             f"= {float(first['usable_kwh']):.2f} kWh. Average AC load while running "
-            f"(last 7 days) = {float(first['avg_ac_kwh_per_hour']):.2f} kWh per hour."
+            f"(last 7 days) = {load_text}."
         )
     else:
         st.caption("This home has no battery, so the air conditioners will stop during the outage.")
